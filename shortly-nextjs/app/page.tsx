@@ -76,7 +76,7 @@ export default function HomePage() {
         shortUrl,
         expiresAt: data.expiresAt ?? null,
       };
-
+      console.log("created", created);
       setResult(created);
 
       const newLink: ShortLink = {
@@ -100,7 +100,7 @@ export default function HomePage() {
     if (!result) return;
 
     try {
-      await navigator.clipboard.writeText(result.shortUrl || "");
+      await navigator.clipboard.writeText(result.shortCode || "");
 
       setCopied(true);
 
@@ -188,11 +188,11 @@ export default function HomePage() {
 
             <a
               className="result-link"
-              href={result.shortUrl}
+              href={result.shortCode}
               target="_blank"
               rel="noreferrer"
             >
-              {result.shortUrl}
+              {result.shortCode}
             </a>
 
             <div className="result-actions">
