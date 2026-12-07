@@ -1,15 +1,32 @@
-import type { Metadata } from 'next';
-import './globals.css';
+import type { Metadata } from "next";
+import "./globals.css";
+
+import { LinksProvider } from "@/app/providers/LinksProvider";
+import { SiteHeader } from "@/app/components/SiteHeader";
 
 export const metadata: Metadata = {
-  title: 'Shortly — Short links, clear insights',
-  description: 'Create short links and see click analytics with a Next.js + Spring Boot stack.',
+  title: "Shortly — URL Shortener",
+  description: "Create, manage and track short links.",
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
   return (
     <html lang="en">
-      <body className="antialiased">{children}</body>
+      <body>
+        <LinksProvider>
+          <SiteHeader />
+
+          <main className="main-shell">{children}</main>
+
+          <footer className="footer">
+            Shortly · Simple links, useful insights
+          </footer>
+        </LinksProvider>
+      </body>
     </html>
   );
 }

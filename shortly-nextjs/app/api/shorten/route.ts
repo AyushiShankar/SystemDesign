@@ -1,41 +1,76 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from "next/server";
 
-const BACKEND = process.env.BACKEND_URL || 'http://127.0.0.1:8080';
-export const runtime = 'nodejs';
+const BACKEND = process.env.BACKEND_URL || "http://127.0.0.1:8080";
 
-export async function POST(request: Request) {
+const SHORT_LINK_BASE_URL =
+  process.env.SHORT_LINK_BASE_URL || "http://localhost:8080";
+
+export async function POST(request: NextRequest) {
   try {
-    const body: unknown = await request.json();
-    if (!body || typeof body !== 'object' || Array.isArray(body)) {
-      return NextResponse.json({ message: 'Invalid JSON request' }, { status: 400 });
-    }
-    const dto = body as Record<string, unknown>;
-    if (typeof dto.originalUrl !== 'string' || dto.originalUrl.length > 2048 ||
-        (dto.expiresAt !== null && dto.expiresAt !== undefined && typeof dto.expiresAt !== 'string')) {
-      return NextResponse.json({ message: 'Invalid originalUrl or expiresAt' }, { status: 400 });
+    const body = await request.json();
+
+    if (typeof body.originalUrl !== "string" || !body.originalUrl.trim()) {
+      return NextResponse.json(
+        { message: "originalUrl is required." },
+        { status: 400 }
+      );
     }
 
-    const upstream = await fetch(`${BACKEND}/shortUrl`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ originalUrl: dto.originalUrl, expiresAt: dto.expiresAt ?? null }),
-      cache: 'no-store',
-      signal: AbortSignal.timeout(10000),
+    const backendResponse = await fetch(`${BACKEND}/shortUrl`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        originalUrl: body.originalUrl,
+        expiresAt: body.expiresAt ?? null,
+      }),
+      cache: "no-store",
     });
-    const result = await upstream.text();
-    const contentType = upstream.headers.get('content-type') || '';
-    // Preserve the backend status, including 400, 429 and 503.
-    if (contentType.includes('application/json') || contentType.includes('application/problem+json')) {
-      try { return NextResponse.json(JSON.parse(result), { status: upstream.status }); } catch { /* fall through */ }
+
+    const raw = await backendResponse.text();
+
+    let data: Record<string, unknown>;
+
+    try {
+      data = raw ? JSON.parse(raw) : {};
+    } catch {
+      data = {
+        message: raw || "Invalid backend response.",
+      };
     }
-    return NextResponse.json(
-      { message: upstream.ok ? 'Unexpected response from backend' : result.slice(0, 500) || 'Backend request failed' },
-      { status: upstream.ok ? 502 : upstream.status },
-    );
+
+    if (!backendResponse.ok) {
+      return NextResponse.json(data, {
+        status: backendResponse.status,
+      });
+    }
+
+    const shortCode = typeof data.shortCode === "string" ? data.shortCode : "";
+
+    if (!shortCode) {
+      return NextResponse.json(
+        { message: "Backend did not return a shortCode." },
+        { status: 502 }
+      );
+    }
+
+    const shortUrl =
+      typeof data.shortUrl === "string" && data.shortUrl.trim()
+        ? data.shortUrl
+        : `${SHORT_LINK_BASE_URL.replace(/\/+$/, "")}/${encodeURIComponent(
+            shortCode
+          )}`;
+
+    return NextResponse.json({
+      ...data,
+      shortCode,
+      shortUrl,
+    });
   } catch (error) {
-    if (error instanceof SyntaxError) {
-      return NextResponse.json({ message: 'Invalid JSON' }, { status: 400 });
-    }
-    return NextResponse.json({ message: 'Spring Boot is unavailable. Check port 8080.' }, { status: 502 });
+    const message =
+      error instanceof Error ? error.message : "Unable to reach backend.";
+
+    return NextResponse.json({ message }, { status: 502 });
   }
 }
