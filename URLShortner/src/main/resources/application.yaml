@@ -1,0 +1,59 @@
+spring:
+  config:
+    import: "optional:file:./.env[.properties]"
+  application:
+    name: urlShortner
+
+  datasource:
+    url: jdbc:postgresql://localhost:5434/url_shortener
+    username: postgres
+    password: ${DB_PASSWORD}
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: true
+
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      timeout: 2s
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: false
+
+  kafka:
+    bootstrap-servers: localhost:9092
+
+    # consumer:
+    #   group-id: url-shortener-analytics
+    #   auto-offset-reset: earliest
+    #   properties:
+    #     "[spring.json.trusted.packages]": com.systemDesign.kafka
+    #     "[spring.json.use.type.headers]": true
+
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+
+    consumer:
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      group-id: url-shortener-analytics
+
+server:
+  port: 8080
+
+app:
+  base-url: http://localhost:8080
+  kafka:
+    click-topic: url-clicks
+
+  rate-limit:
+    capacity: 10
+    refill-tokens: 10
+    refill-period-ms: 60000
+
