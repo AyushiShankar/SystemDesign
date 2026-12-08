@@ -8,3 +8,6 @@ target/*
 !target/*.jar
 *.log
 .DS_Store
+
+# Kafka backups
+kafka-data-backup*
