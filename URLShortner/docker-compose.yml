@@ -54,6 +54,17 @@ services:
       CLUSTER_ID: 5L6g3nShT-eMCtK--X86sw
     volumes:
       - kafka_data:/tmp/kraft-combined-logs
+    healthcheck:
+      test:
+        - CMD
+        - /opt/kafka/bin/kafka-topics.sh
+        - --bootstrap-server
+        - localhost:9092
+        - --list
+      interval: 30s
+      timeout: 15s
+      retries: 5
+      start_period: 40s  
     restart: unless-stopped
 
   backend:
@@ -78,7 +89,40 @@ services:
       redis:
         condition: service_healthy
       kafka:
-        condition: service_started
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s    
+    restart: unless-stopped
+
+  frontend:
+    image: url-shortener-frontend:1.0
+    build:
+      context: ../shortly-nextjs
+      dockerfile: Dockerfile
+    container_name: shortly-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      BACKEND_URL: http://backend:8080
+      SHORT_LINK_BASE_URL: http://localhost:8080
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
     restart: unless-stopped
 
 volumes:
