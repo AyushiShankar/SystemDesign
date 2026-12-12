@@ -8,6 +8,8 @@ import com.systemDesign.repository.UrlRepository;
 import org.junit.jupiter.api.BeforeEach;
 import com.systemDesign.UrlShortnerApplication;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.context.jdbc.Sql;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -17,7 +19,6 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.web.server.ResponseStatusException;
 
-
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
@@ -25,104 +26,107 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 @Testcontainers
-@SpringBootTest(
-    classes = UrlShortnerApplication.class,
-    properties = {
-        "spring.flyway.enabled=false",
-        "spring.jpa.hibernate.ddl-auto=create-drop",
-        "spring.kafka.listener.auto-startup=false",
-        "spring.kafka.admin.auto-create=false"
-    }
-)
+@SpringBootTest(classes = UrlShortnerApplication.class, properties = {
+                "spring.flyway.enabled=false",
+                "spring.jpa.hibernate.ddl-auto=create-drop",
+                "spring.kafka.listener.auto-startup=false",
+                "spring.kafka.admin.auto-create=false"
+})
+@Sql(scripts = "/db/migration/V4__create_url_reuse_keys.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_CLASS)
 class ShortCodeCollisionIntegrationTest {
 
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+        static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+        @Autowired
+        private JdbcTemplate jdbcTemplate;
 
-    static {
-        postgres.start();
-    }
+        static {
+                postgres.start();
+        }
 
-    @DynamicPropertySource
-    static void configure(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url",
-                postgres::getJdbcUrl);
-        registry.add("spring.datasource.username",
-                postgres::getUsername);
-        registry.add("spring.datasource.password",
-                postgres::getPassword);
-    }
+        @DynamicPropertySource
+        static void configure(DynamicPropertyRegistry registry) {
+                registry.add("spring.datasource.url",
+                                postgres::getJdbcUrl);
+                registry.add("spring.datasource.username",
+                                postgres::getUsername);
+                registry.add("spring.datasource.password",
+                                postgres::getPassword);
+        }
 
-    @Autowired
-    private UrlShortnerService urlShortnerService;
+        @Autowired
+        private UrlShortnerService urlShortnerService;
 
-    @Autowired
-    private UrlRepository urlRepository;
+        @Autowired
+        private UrlRepository urlRepository;
 
-    @MockitoBean
-    private ShortCodeGenerator shortCodeGenerator;
+        @MockitoBean
+        private ShortCodeGenerator shortCodeGenerator;
 
-    @BeforeEach
-    void setUp() {
-        urlRepository.deleteAllInBatch();
-        reset(shortCodeGenerator);
-    }
+        @BeforeEach
+        void setUp() {
+                jdbcTemplate.update("DELETE FROM url_reuse_keys");
 
-    private void insertExistingCode(String code) {
-        UrlEntity entity = new UrlEntity();
+                urlRepository.deleteAllInBatch();
 
-        entity.setShortCode(code);
-        entity.setOriginalUrl("https://example.com");
-        entity.setActive(true);
+                reset(shortCodeGenerator);
+        }
 
-        urlRepository.saveAndFlush(entity);
-    }
+        private void insertExistingCode(String code) {
+                UrlEntity entity = new UrlEntity();
 
-    @Test
-    void shouldRetryAfterCollision() {
+                entity.setShortCode(code);
+                entity.setOriginalUrl("https://example.com");
+                entity.setActive(true);
 
-        insertExistingCode("TAKEN001");
+                urlRepository.saveAndFlush(entity);
+        }
 
-        when(shortCodeGenerator.generate())
-                .thenReturn("TAKEN001", "FREE0001");
+        @Test
+        void shouldRetryAfterCollision() {
 
-        var result = urlShortnerService.shorten(
-                new ShortenUrlRequest(
-                        "https://github.com",
-                        null));
+                insertExistingCode("TAKEN001");
 
-        assertNotNull(result);
+                when(shortCodeGenerator.generate())
+                                .thenReturn("TAKEN001", "FREE0001");
 
-        assertTrue(
-                urlRepository.existsByShortCode("FREE0001"));
+                var result = urlShortnerService.shorten(
+                                new ShortenUrlRequest(
+                                                "https://github.com",
+                                                null));
 
-        assertEquals(2L, urlRepository.count());
+                assertNotNull(result);
 
-        verify(shortCodeGenerator, times(2))
-                .generate();
-    }
+                assertTrue(
+                                urlRepository.existsByShortCode("FREE0001"));
 
-    @Test
-    void shouldStopAfterFiveCollisions() {
+                assertEquals(2L, urlRepository.count());
 
-        insertExistingCode("TAKEN002");
+                verify(shortCodeGenerator, times(2))
+                                .generate();
+        }
 
-        when(shortCodeGenerator.generate())
-                .thenReturn("TAKEN002");
+        @Test
+        void shouldStopAfterFiveCollisions() {
 
-        ResponseStatusException exception = assertThrows(
-                ResponseStatusException.class,
-                () -> urlShortnerService.shorten(
-                        new ShortenUrlRequest(
-                                "https://github.com",
-                                null)));
+                insertExistingCode("TAKEN002");
 
-        assertEquals(
-                HttpStatus.SERVICE_UNAVAILABLE,
-                exception.getStatusCode());
+                when(shortCodeGenerator.generate())
+                                .thenReturn("TAKEN002");
 
-        verify(shortCodeGenerator, times(5))
-                .generate();
+                ResponseStatusException exception = assertThrows(
+                                ResponseStatusException.class,
+                                () -> urlShortnerService.shorten(
+                                                new ShortenUrlRequest(
+                                                                "https://github.com",
+                                                                null)));
 
-        assertEquals(1L, urlRepository.count());
-    }
+                assertEquals(
+                                HttpStatus.SERVICE_UNAVAILABLE,
+                                exception.getStatusCode());
+
+                verify(shortCodeGenerator, times(5))
+                                .generate();
+
+                assertEquals(1L, urlRepository.count());
+        }
 }

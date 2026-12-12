@@ -35,12 +35,14 @@ public class UrlShortnerService {
     private final UrlRepository urlRepository;
     private final String baseUrl;
     private final ShortCodeGenerator shortCodeGenerator;
+    private final RedisCacheService redisCacheService;
     private final StringRedisTemplate stringRedisTemplate;
     private static final Duration CACHE_TTL = Duration.ofMinutes(5);
     private final UrlDestinationValidator urlDestinationValidator;
     private static final int MAX_ATTEMPTS = 5;
     private final JdbcTemplate jdbcTemplate;
     private static final String SHORT_CODE_CONSTRAINT = "ukr1kq5wu6ai5mxg680f1tnl28m";
+    private final UrlLookupService urlLookupService;
 
     private final TransactionTemplate transactionTemplate;
 
@@ -50,17 +52,20 @@ public class UrlShortnerService {
             ShortCodeGenerator shortCodeGenerator,
             StringRedisTemplate stringRedisTemplate,
             UrlDestinationValidator urlDestinationValidator, TransactionTemplate transactionTemplate,
-            PlatformTransactionManager transactionManager, JdbcTemplate jdbcTemplate) {
+            PlatformTransactionManager transactionManager, JdbcTemplate jdbcTemplate,
+            RedisCacheService redisCacheService, UrlLookupService urlLookupService) {
 
         this.urlRepository = urlRepository;
         this.baseUrl = baseUrl;
         this.shortCodeGenerator = shortCodeGenerator;
+        this.redisCacheService = redisCacheService;
         this.stringRedisTemplate = stringRedisTemplate;
         this.urlDestinationValidator = urlDestinationValidator;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.transactionTemplate.setPropagationBehavior(
                 TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.jdbcTemplate = jdbcTemplate;
+        this.urlLookupService = urlLookupService;
     }
 
     public ShortenUrlResponse shorten(ShortenUrlRequest request) {
@@ -120,15 +125,12 @@ public class UrlShortnerService {
             String originalUrl,
             Instant expiresAt) {
 
-        // 1. Ensure the coordination row exists
         jdbcTemplate.update("""
                 INSERT INTO url_reuse_keys (request_key)
                 VALUES (?)
                 ON CONFLICT (request_key) DO NOTHING
                 """,
                 requestKey);
-
-        // 2. Lock the key for this transaction
         Long currentUrlId = jdbcTemplate.queryForObject("""
                 SELECT current_url_id
                 FROM url_reuse_keys
@@ -137,8 +139,6 @@ public class UrlShortnerService {
                 """,
                 Long.class,
                 requestKey);
-
-        // 3. Reuse the current URL if still valid
         if (currentUrlId != null) {
             Optional<UrlEntity> current = urlRepository.findById(currentUrlId);
 
@@ -217,32 +217,35 @@ public class UrlShortnerService {
 
         String cacheKey = "short:" + shortCode;
 
-        try {
-            String cachedUrl = stringRedisTemplate.opsForValue().get(cacheKey);
-            if (cachedUrl != null) {
-                log.info("Redis CACHE HIT: {}", shortCode);
-                return cachedUrl;
-            }
-        } catch (DataAccessException ex) {
-            log.warn("Redis read failed; using PostgreSQL", ex);
+        String cachedUrl = redisCacheService.get(cacheKey);
+
+        if (cachedUrl != null) {
+            log.info("Redis CACHE HIT: {}", shortCode);
+            return cachedUrl;
         }
 
-        log.info("Redis CACHE MISS: {}", shortCode);
-
-        UrlEntity urlEntity = urlRepository.findByShortCode(shortCode)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Short Url not found"));
+        UrlEntity urlEntity = urlLookupService.findByShortCode(shortCode)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Short URL not found"));
 
         Instant now = Instant.now();
         Instant expiresAt = urlEntity.getExpiresAt();
 
         if (!urlEntity.isActive()) {
-            throw new ResponseStatusException(HttpStatus.GONE, "Short Url is inactive");
+            throw new ResponseStatusException(
+                    HttpStatus.GONE,
+                    "Short URL is inactive");
         }
+
         if (expiresAt != null && !expiresAt.isAfter(now)) {
-            throw new ResponseStatusException(HttpStatus.GONE, "Short URL has expired");
+            throw new ResponseStatusException(
+                    HttpStatus.GONE,
+                    "Short URL has expired");
         }
 
         Duration ttl = CACHE_TTL;
+
         if (expiresAt != null) {
             Duration remaining = Duration.between(now, expiresAt);
 
@@ -254,14 +257,7 @@ public class UrlShortnerService {
         String originalUrl = urlEntity.getOriginalUrl();
 
         if (ttl.compareTo(Duration.ZERO) > 0) {
-            try {
-                stringRedisTemplate.opsForValue().set(
-                        cacheKey,
-                        originalUrl,
-                        ttl);
-            } catch (DataAccessException ex) {
-                log.warn("Redis write failed; redirect continues", ex);
-            }
+            redisCacheService.put(cacheKey, originalUrl, ttl);
         }
 
         return originalUrl;

@@ -1,4 +1,3 @@
-
 package com.systemDesign.kafka;
 
 import java.time.Instant;
@@ -6,8 +5,7 @@ import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -15,58 +13,55 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 public class ClickEventProducer {
 
-    private static final Logger logger =
+    private static final Logger log =
             LoggerFactory.getLogger(ClickEventProducer.class);
 
-    private final KafkaTemplate<String, String> kafkaTemplate;
+    private final JdbcTemplate jdbcTemplate;
     private final JsonMapper jsonMapper;
-    private final String topic;
 
     public ClickEventProducer(
-            KafkaTemplate<String, String> kafkaTemplate,
-            JsonMapper jsonMapper,
-            @Value("${app.kafka.click-topic}") String topic) {
+            JdbcTemplate jdbcTemplate,
+            JsonMapper jsonMapper) {
 
-        this.kafkaTemplate = kafkaTemplate;
+        this.jdbcTemplate = jdbcTemplate;
         this.jsonMapper = jsonMapper;
-        this.topic = topic;
     }
 
     public void publishEvent(String shortCode) {
 
-        ClickEvent clickEvent = new ClickEvent(
+        ClickEvent event = new ClickEvent(
                 UUID.randomUUID().toString(),
                 shortCode,
                 Instant.now()
         );
-                   String payload =
-                    jsonMapper.writeValueAsString(clickEvent);
 
         try {
- 
 
-            kafkaTemplate.send(topic, shortCode, payload)
-                    .whenComplete((result, exception) -> {
+            String payload =
+                    jsonMapper.writeValueAsString(event);
 
-                        if (exception != null) {
-                            logger.error(
-                                    "Failed to publish click: {}",
-                                    shortCode,
-                                    exception
-                            );
-                        } else {
-                            logger.info(
-    "PRODUCER: eventId={}, shortCode={}",
-    clickEvent.eventId(),
-    clickEvent.shortCode()
-);
-                        }
-                    });
+            jdbcTemplate.update(
+                    """
+                    INSERT INTO click_outbox
+                        (event_id, short_code, payload)
+                    VALUES (?, ?, ?)
+                    """,
+                    UUID.fromString(event.eventId()),
+                    event.shortCode(),
+                    payload
+            );
+
+            log.info(
+                    "OUTBOX: Event stored, eventId={}, shortCode={}",
+                    event.eventId(),
+                    shortCode
+            );
 
         } catch (RuntimeException ex) {
-            logger.error(
-                    "Kafka producer failed for: {}",
-                    shortCode,
+
+            log.error(
+                    "Failed to persist click event: {}",
+                    event.eventId(),
                     ex
             );
         }
