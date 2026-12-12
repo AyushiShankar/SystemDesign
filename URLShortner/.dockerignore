@@ -11,3 +11,11 @@ target/*
 
 # Kafka backups
 kafka-data-backup*
+
+# Secrets and backups
+.env
+.env.*
+*.pem
+*.key
+*.dump
+*.backup
