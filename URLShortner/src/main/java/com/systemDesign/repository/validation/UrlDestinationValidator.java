@@ -1,5 +1,5 @@
 
-package com.systemDesign.validation;
+package com.systemDesign.repository.validation;
 
 import java.net.URI;
 import java.net.URISyntaxException;

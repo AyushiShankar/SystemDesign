@@ -25,7 +25,7 @@ import com.systemDesign.dto.ShortenUrlRequest;
 import com.systemDesign.dto.ShortenUrlResponse;
 import com.systemDesign.entity.UrlEntity;
 import com.systemDesign.repository.UrlRepository;
-import com.systemDesign.validation.UrlDestinationValidator;
+import com.systemDesign.repository.validation.UrlDestinationValidator;
 
 @Service
 public class UrlShortnerService {

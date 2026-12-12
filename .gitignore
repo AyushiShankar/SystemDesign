@@ -1,0 +1,31 @@
+# Java and Maven
+**/target/
+*.class
+*.log
+
+# Node.js and Next.js
+**/node_modules/
+**/.next/
+**/out/
+**/coverage/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Database backups
+*.dump
+*.backup
+
+# Kafka backups
+kafka-data-backup*/
+
+# macOS
+.DS_Store
+
+# IDE
+.idea/
+*.iml

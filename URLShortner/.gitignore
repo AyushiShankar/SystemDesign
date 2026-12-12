@@ -1,0 +1,12 @@
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Build files
+target/
+
+# Kafka backups
+kafka-data-backup*/
