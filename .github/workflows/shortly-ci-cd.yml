@@ -41,10 +41,20 @@ jobs:
           echo "::add-mask::$PASSWORD"
           echo "DB_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
 
-      - name: Start infrastructure
+      - name: Prepare Kafka storage
         run: |
           docker volume create kafka_data
-          docker compose up -d --wait postgres redis kafka
+
+          docker run --rm \
+            --user 0:0 \
+            --entrypoint /bin/sh \
+            -v kafka_data:/tmp/kraft-combined-logs \
+            apache/kafka:4.1.1 \
+            -c "chown -R 1000:1000 /tmp/kraft-combined-logs"
+
+      - name: Start infrastructure
+        run: |
+          docker compose up -d --wait --wait-timeout 180 postgres redis kafka
 
       - name: Grant Maven wrapper permission
         run: chmod +x mvnw
@@ -58,7 +68,9 @@ jobs:
 
       - name: Infrastructure logs on failure
         if: failure()
-        run: docker compose logs --tail=100
+        run: |
+          docker compose ps -a
+          docker compose logs --tail=100
 
       - name: Stop test infrastructure
         if: always()
@@ -101,4 +113,3 @@ jobs:
       - name: Build frontend Docker image
         run: |
           docker build -t shortly-frontend:ci .
-
