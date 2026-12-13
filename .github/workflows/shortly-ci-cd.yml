@@ -66,6 +66,14 @@ jobs:
         run: |
           docker build -t shortly-backend:ci .
 
+      - name: Upload tested backend JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: shortly-backend-jar
+          path: URLShortner/target/*.jar
+          if-no-files-found: error
+          retention-days: 3          
+
       - name: Infrastructure logs on failure
         if: failure()
         run: |
@@ -113,3 +121,76 @@ jobs:
       - name: Build frontend Docker image
         run: |
           docker build -t shortly-frontend:ci .
+
+
+  publish-images:
+    name: Publish Docker Images to GHCR
+
+    needs:
+      - backend-ci
+      - frontend-ci
+
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+
+      - name: Checkout source code
+        uses: actions/checkout@v5
+
+      - name: Download tested backend JAR
+        uses: actions/download-artifact@v4
+        with:
+          name: shortly-backend-jar
+          path: URLShortner/target
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and publish backend
+        uses: docker/build-push-action@v7
+        with:
+          context: ./URLShortner
+          file: ./URLShortner/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ghcr.io/ayushishankar/shortly-backend:sha-${{ github.sha }}
+            ghcr.io/ayushishankar/shortly-backend:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/AyushiShankar/SystemDesign
+          cache-from: type=gha,scope=shortly-backend
+          cache-to: type=gha,mode=max,scope=shortly-backend
+
+      - name: Build and publish frontend
+        uses: docker/build-push-action@v7
+        with:
+          context: ./shortly-nextjs
+          file: ./shortly-nextjs/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ghcr.io/ayushishankar/shortly-frontend:sha-${{ github.sha }}
+            ghcr.io/ayushishankar/shortly-frontend:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/AyushiShankar/SystemDesign
+          cache-from: type=gha,scope=shortly-frontend
+          cache-to: type=gha,mode=max,scope=shortly-frontend
+
+
