@@ -31,6 +31,8 @@ export function LinksProvider({
   const [links, setLinks] = useState<ShortLink[]>([]);
   const [hydrated, setHydrated] = useState(false);
 
+  /* eslint-disable react-hooks/set-state-in-effect -- Restore saved links after browser hydration. */
+
   useEffect(() => {
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
@@ -49,6 +51,8 @@ export function LinksProvider({
     }
   }, []);
 
+  /* eslint-enable react-hooks/set-state-in-effect */
+
   useEffect(() => {
     if (hydrated) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(links));
@@ -56,30 +60,25 @@ export function LinksProvider({
   }, [links, hydrated]);
 
   const addLink = useCallback((link: ShortLink) => {
-    setLinks(current => [
+    setLinks((current) => [
       link,
-      ...current.filter(item => item.shortCode !== link.shortCode)
+      ...current.filter((item) => item.shortCode !== link.shortCode),
     ]);
   }, []);
 
   const removeLink = useCallback((shortCode: string) => {
-    setLinks(current =>
-      current.filter(item => item.shortCode !== shortCode)
+    setLinks((current) =>
+      current.filter((item) => item.shortCode !== shortCode)
     );
   }, []);
 
-  const updateClicks = useCallback(
-    (shortCode: string, count: number) => {
-      setLinks(current =>
-        current.map(item =>
-          item.shortCode === shortCode
-            ? { ...item, clickCount: count }
-            : item
-        )
-      );
-    },
-    []
-  );
+  const updateClicks = useCallback((shortCode: string, count: number) => {
+    setLinks((current) =>
+      current.map((item) =>
+        item.shortCode === shortCode ? { ...item, clickCount: count } : item
+      )
+    );
+  }, []);
 
   const value = useMemo(
     () => ({
@@ -87,15 +86,13 @@ export function LinksProvider({
       hydrated,
       addLink,
       removeLink,
-      updateClicks
+      updateClicks,
     }),
     [links, hydrated, addLink, removeLink, updateClicks]
   );
 
   return (
-    <LinksContext.Provider value={value}>
-      {children}
-    </LinksContext.Provider>
+    <LinksContext.Provider value={value}>{children}</LinksContext.Provider>
   );
 }
 

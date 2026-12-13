@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 
 import {
   BarChart3,
@@ -9,41 +10,44 @@ import {
   ExternalLink,
   RefreshCw,
   Search,
-  Trash2
+  Trash2,
 } from "lucide-react";
 
 import { useLinks } from "@/app/providers/LinksProvider";
 
 export default function DashboardPage() {
-  const {
-    links,
-    hydrated,
-    removeLink,
-    updateClicks
-  } = useLinks();
+  const { links, hydrated, removeLink, updateClicks } = useLinks();
 
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("newest");
   const [refreshing, setRefreshing] = useState(false);
   const [notice, setNotice] = useState("");
+  const [now, setNow] = useState(() => Date.now());
 
-  const filtered = useMemo(() => {
-    const q = query.toLowerCase().trim();
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNow(Date.now());
+    }, 30000);
 
-    const result = links.filter(
-      link =>
-        !q ||
-        link.shortCode.toLowerCase().includes(q) ||
-        link.originalUrl.toLowerCase().includes(q)
-    );
+    return () => window.clearInterval(timer);
+  }, []);
 
-    return result.sort((a, b) =>
-      sort === "clicks"
-        ? (b.clickCount ?? 0) - (a.clickCount ?? 0)
-        : new Date(b.createdAt).getTime() -
-          new Date(a.createdAt).getTime()
-    );
-  }, [links, query, sort]);
+const filtered = useMemo(() => {
+  const q = query.toLowerCase().trim();
+
+  const result = links.filter(
+    (link) =>
+      !q ||
+      link.shortCode.toLowerCase().includes(q) ||
+      link.originalUrl.toLowerCase().includes(q)
+  );
+
+  return result.sort((a, b) =>
+    sort === "clicks"
+      ? (b.clickCount ?? 0) - (a.clickCount ?? 0)
+      : new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  );
+}, [links, query, sort]);
 
   const totalClicks = links.reduce(
     (sum, link) => sum + (link.clickCount ?? 0),
@@ -55,7 +59,7 @@ export default function DashboardPage() {
     setNotice("");
 
     const results = await Promise.allSettled(
-      links.map(async link => {
+      links.map(async (link) => {
         const response = await fetch(
           `/api/analytics/${encodeURIComponent(link.shortCode)}`,
           { cache: "no-store" }
@@ -70,23 +74,13 @@ export default function DashboardPage() {
         const count =
           typeof data === "number"
             ? data
-            : Number(
-                data.clickCount ??
-                data.totalClicks ??
-                data.clicks ??
-                0
-              );
+            : Number(data.clickCount ?? data.totalClicks ?? data.clicks ?? 0);
 
-        updateClicks(
-          link.shortCode,
-          Number.isFinite(count) ? count : 0
-        );
+        updateClicks(link.shortCode, Number.isFinite(count) ? count : 0);
       })
     );
 
-    const failed = results.filter(
-      item => item.status === "rejected"
-    ).length;
+    const failed = results.filter((item) => item.status === "rejected").length;
 
     setNotice(
       failed
@@ -114,31 +108,27 @@ export default function DashboardPage() {
         "Original URL",
         "Created at",
         "Expires at",
-        "Clicks"
+        "Clicks",
       ],
-      ...links.map(link => [
+      ...links.map((link) => [
         link.shortCode,
         link.shortUrl,
         link.originalUrl,
         link.createdAt,
         link.expiresAt ?? "",
-        String(link.clickCount ?? 0)
-      ])
+        String(link.clickCount ?? 0),
+      ]),
     ];
 
     const csv = rows
-      .map(row =>
-        row
-          .map(value =>
-            `"${value.replaceAll('"', '""')}"`
-          )
-          .join(",")
+      .map((row) =>
+        row.map((value) => `"${value.replaceAll('"', '""')}"`).join(",")
       )
       .join("\n");
 
     const url = URL.createObjectURL(
       new Blob([csv], {
-        type: "text/csv;charset=utf-8;"
+        type: "text/csv;charset=utf-8;",
       })
     );
 
@@ -151,11 +141,7 @@ export default function DashboardPage() {
   }
 
   if (!hydrated) {
-    return (
-      <div className="card empty">
-        Loading your saved links...
-      </div>
-    );
+    return <div className="card empty">Loading your saved links...</div>;
   }
 
   return (
@@ -188,9 +174,7 @@ export default function DashboardPage() {
       <div className="section-heading">
         <div>
           <h2>Recent links</h2>
-          <p className="hint">
-            Links saved in this browser.
-          </p>
+          <p className="hint">Links saved in this browser.</p>
         </div>
 
         <div className="toolbar">
@@ -201,7 +185,7 @@ export default function DashboardPage() {
                 position: "absolute",
                 left: 12,
                 top: 13,
-                color: "var(--muted)"
+                color: "var(--muted)",
               }}
             />
 
@@ -210,7 +194,7 @@ export default function DashboardPage() {
               style={{ paddingLeft: 36 }}
               placeholder="Search links..."
               value={query}
-              onChange={e => setQuery(e.target.value)}
+              onChange={(e) => setQuery(e.target.value)}
             />
           </div>
 
@@ -218,7 +202,7 @@ export default function DashboardPage() {
             className="field"
             style={{ minWidth: 145 }}
             value={sort}
-            onChange={e => setSort(e.target.value)}
+            onChange={(e) => setSort(e.target.value)}
           >
             <option value="newest">Newest first</option>
             <option value="clicks">Most clicks</option>
@@ -256,9 +240,7 @@ export default function DashboardPage() {
             <BarChart3 size={28} />
 
             <strong>
-              {links.length
-                ? "No matching links"
-                : "No links saved yet"}
+              {links.length ? "No matching links" : "No links saved yet"}
             </strong>
 
             {links.length
@@ -266,9 +248,9 @@ export default function DashboardPage() {
               : "Create your first short link."}
 
             <div style={{ marginTop: 18 }}>
-              <a href="/" className="primary-btn">
+              <Link href="/" className="primary-btn">
                 Shorten a URL
-              </a>
+              </Link>
             </div>
           </div>
         ) : (
@@ -286,10 +268,9 @@ export default function DashboardPage() {
               </thead>
 
               <tbody>
-                {filtered.map(link => {
+                {filtered.map((link) => {
                   const expired = link.expiresAt
-                    ? new Date(link.expiresAt).getTime() <
-                      Date.now()
+                    ? new Date(link.expiresAt).getTime() <= now
                     : false;
 
                   return (
@@ -306,10 +287,7 @@ export default function DashboardPage() {
                       </td>
 
                       <td>
-                        <div
-                          className="original-link"
-                          title={link.originalUrl}
-                        >
+                        <div className="original-link" title={link.originalUrl}>
                           {link.originalUrl}
                         </div>
                       </td>
@@ -318,11 +296,7 @@ export default function DashboardPage() {
                         <strong>{link.clickCount ?? 0}</strong>
                       </td>
 
-                      <td>
-                        {new Date(
-                          link.createdAt
-                        ).toLocaleDateString()}
-                      </td>
+                      <td>{new Date(link.createdAt).toLocaleDateString()}</td>
 
                       <td>
                         <span
@@ -331,7 +305,7 @@ export default function DashboardPage() {
                             expired
                               ? {
                                   background: "#fff0f0",
-                                  color: "#c44545"
+                                  color: "#c44545",
                                 }
                               : {}
                           }
@@ -363,9 +337,7 @@ export default function DashboardPage() {
                           <button
                             className="icon-btn"
                             title="Remove from this browser"
-                            onClick={() =>
-                              removeLink(link.shortCode)
-                            }
+                            onClick={() => removeLink(link.shortCode)}
                           >
                             <Trash2 size={14} />
                           </button>
@@ -380,11 +352,11 @@ export default function DashboardPage() {
         )}
       </section>
 
-      <p className="hint" style={{ marginTop: 14 }}>
-        Removing a row only removes it from this browser's saved
-        list. It does not delete or deactivate the URL in the
-        backend.
-      </p>
+<p className="hint" style={{ marginTop: 14 }}>
+  Removing a row only removes it from this browser&apos;s saved
+  list. It does not delete or deactivate the URL in the
+  backend.
+</p>
     </>
   );
 }
