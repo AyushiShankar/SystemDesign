@@ -55,12 +55,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const shortUrl =
-      typeof data.shortUrl === "string" && data.shortUrl.trim()
-        ? data.shortUrl
-        : `${SHORT_LINK_BASE_URL.replace(/\/+$/, "")}/${encodeURIComponent(
-            shortCode
-          )}`;
+const shortUrl = `${SHORT_LINK_BASE_URL.replace(
+  /\/+$/,
+  ""
+)}/${encodeURIComponent(shortCode)}`;
 
     return NextResponse.json({
       ...data,

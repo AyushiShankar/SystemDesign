@@ -6,7 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useState
+  useState,
 } from "react";
 
 import type { ShortLink } from "@/app/types";
@@ -23,11 +23,7 @@ type LinksContextValue = {
 
 const LinksContext = createContext<LinksContextValue | null>(null);
 
-export function LinksProvider({
-  children
-}: {
-  children: React.ReactNode;
-}) {
+export function LinksProvider({ children }: { children: React.ReactNode }) {
   const [links, setLinks] = useState<ShortLink[]>([]);
   const [hydrated, setHydrated] = useState(false);
 
@@ -41,7 +37,19 @@ export function LinksProvider({
         const parsed = JSON.parse(stored);
 
         if (Array.isArray(parsed)) {
-          setLinks(parsed as ShortLink[]);
+          const baseUrl = process.env.NEXT_PUBLIC_SHORT_LINK_BASE_URL?.replace(
+            /\/+$/,
+            ""
+          );
+
+          setLinks(
+            (parsed as ShortLink[]).map((link) => ({
+              ...link,
+              shortUrl: baseUrl
+                ? `${baseUrl}/${encodeURIComponent(link.shortCode)}`
+                : link.shortUrl,
+            }))
+          );
         }
       }
     } catch {

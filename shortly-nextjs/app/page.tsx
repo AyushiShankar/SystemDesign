@@ -5,6 +5,7 @@ import { Check, Copy, Link2, Sparkles } from "lucide-react";
 
 import { useLinks } from "@/app/providers/LinksProvider";
 import type { ShortenResponse, ShortLink } from "@/app/types";
+import Link from "next/link";
 
 export default function HomePage() {
   const { addLink } = useLinks();
@@ -84,7 +85,7 @@ export default function HomePage() {
         createdAt: new Date().toISOString(),
         clickCount: 0,
         shortCode: data.shortCode,
-        shortUrl: data.shortUrl ?? `http://localhost:8080/${data.shortCode}`,
+        shortUrl,
         expiresAt: data.expiresAt ?? null,
       };
 
@@ -205,9 +206,9 @@ export default function HomePage() {
                 {copied ? "Copied" : "Copy link"}
               </button>
 
-              <a className="secondary-btn" href="/dashboard">
+              <Link className="secondary-btn" href="/dashboard">
                 View dashboard
-              </a>
+              </Link>
             </div>
           </div>
         )}
