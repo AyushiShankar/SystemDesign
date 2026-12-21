@@ -274,15 +274,15 @@ const filtered = useMemo(() => {
                     : false;
 
                   return (
-                    <tr key={link.shortCode}>
+                    <tr key={link.shortUrl}>
                       <td>
                         <a
                           className="short-link"
-                          href={link.shortUrl}
+                          href={link.shortCode}
                           target="_blank"
                           rel="noreferrer"
                         >
-                          {link.shortUrl}
+                          {link.shortCode}
                         </a>
                       </td>
 

@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 
 const BACKEND = process.env.BACKEND_URL || "http://127.0.0.1:8080";
 
-const SHORT_LINK_BASE_URL =
-  process.env.SHORT_LINK_BASE_URL || "http://localhost:8080";
+  const SHORT_LINK_BASE_URL =
+    process.env.NEXT_PUBLIC_SHORT_LINK_BASE_URL || "http://localhost:3000";
 
 export async function POST(request: NextRequest) {
   try {
